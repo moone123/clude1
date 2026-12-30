@@ -1,0 +1,31 @@
+name: Build APK and AAB
+on: [workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Build
+        env:
+          KEY_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          unzip -q NusKey-source.zip
+          cd NusKey
+          echo "$KEY_B64" | base64 -d > upload.jks
+          gradle assembleRelease bundleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../NusKey.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../NusKey.aab
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create build-${{ github.run_number }} NusKey.apk NusKey.aab --title "Build ${{ github.run_number }}" --notes "APK and AAB"
